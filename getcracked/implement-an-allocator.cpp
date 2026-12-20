@@ -1,3 +1,9 @@
+#include <algorithm>
+#include <cstddef>
+#include <limits>
+#include <memory>
+#include <new>
+
 // Write your solution here
 // C++26 using GCC 16.2
 // Debug with std::cerr or std::clog.
