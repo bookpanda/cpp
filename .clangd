@@ -1,6 +1,6 @@
 CompileFlags:
   Add:
-    - -std=c++17
+    - -std=c++23
     - -D_LIBCPP_ENABLE_EXPERIMENTAL
     - --driver-mode=g++
     - -isysroot
