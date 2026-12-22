@@ -43,12 +43,46 @@ class string {
     size_t get_long_size() const { return m_data.l.m_size; };
     void set_long_size(size_t size) { m_data.l.m_size = size; }
 
+    void set_sso_flag() { m_data.s.m_size |= string_short_mask; }
+    void turn_off_sso_flag() { m_data.l.m_size &= size_t(~string_short_mask); }
+
+    void set_long_capacity(size_t capacity) { assert(!(capacity & 0x01)) m_data.l.m_capacity = capacity; }
+
+    char *allocate_helper(size_t new_capacity) {
+        assert(!(new_capacity & 0x01))
+            // allocate raw memory
+            return static_cast<char *>(operator new(new_capacity));
+    }
+
+    char *allocate_helper(size_t new_capacity) {
+        assert(!(new_capacity & 0x01))
+            // allocate raw memory
+            return static_cast<char *>(operator new(new_capacity));
+    }
+    void deallocate_helper(char *buffer_ptr) { operator delete(buffer_ptr); }
+
+    // heap
+    void construct_slow_path(const char *chars_array, size_t len) {
+        size_t bytes_to_alloc = ((len + 1) & 0x01) ? len + 2 : len + 1; // 1B for \0
+        m_data.l.m_buffer_ptr = allocate_helper(bytes_to_alloc);
+
+        for (auto i{0uz}; i < len; ++i)
+            m_data.l.m_buffer_ptr[i] = chars_array[i];
+        m_data.l.m_buffer_ptr[len] = '\0';
+        set_long_size(len);
+        turn_off_sso_flag();
+        set_long_capacity(bytes_to_alloc);
+    }
+
+    // stack
     void construct_fast_path(const char *chars_array, size_t len) {
         for (auto i{0uz}; i < len; ++i)
             m_data.s.m_buffer[i] = chars_array[i];
         m_data.s.m_buffer[len] = '\0';
         set_short_size(len);
     }
+
+    bool is_full() { return size() == capacity(); }
 
   public:
     // ---------------------------- constructors -------------------------
@@ -64,6 +98,8 @@ class string {
         size_t len = strlen(chars_array);
         if (len > 0 && len < string_short::capacity) {
             construct_fast_path(chars_array, len);
+        } else {
+            construct_slow_path(chars_array, len);
         }
     }
 
