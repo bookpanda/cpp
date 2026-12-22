@@ -46,18 +46,18 @@ class string {
     void set_sso_flag() { m_data.s.m_size |= string_short_mask; }
     void turn_off_sso_flag() { m_data.l.m_size &= size_t(~string_short_mask); }
 
-    void set_long_capacity(size_t capacity) { assert(!(capacity & 0x01)) m_data.l.m_capacity = capacity; }
+    size_t get_long_capacity() { return m_data.l.m_capacity; }
+    size_t get_short_capacity() { return string_short::capacity; }
 
-    char *allocate_helper(size_t new_capacity) {
-        assert(!(new_capacity & 0x01))
-            // allocate raw memory
-            return static_cast<char *>(operator new(new_capacity));
+    void set_long_capacity(size_t capacity) {
+        assert(!(capacity & 0x01));
+        m_data.l.m_capacity = capacity;
     }
 
     char *allocate_helper(size_t new_capacity) {
-        assert(!(new_capacity & 0x01))
-            // allocate raw memory
-            return static_cast<char *>(operator new(new_capacity));
+        assert(!(new_capacity & 0x01));
+        // allocate raw memory
+        return static_cast<char *>(operator new(new_capacity));
     }
     void deallocate_helper(char *buffer_ptr) { operator delete(buffer_ptr); }
 
@@ -111,6 +111,14 @@ class string {
                 m_data.s.m_buffer[i] = other[i];
             set_short_size(len);
             m_data.s.m_buffer[len] = '\0';
+        } else {
+            m_data.l.m_buffer_ptr = allocate_helper(other.m_data.l.m_capacity);
+            size_t len = other.get_long_size();
+            for (auto i{0uz}; i < len; ++i)
+                m_data.l.m_buffer_ptr[i] = other[i];
+            m_data.l.m_buffer_ptr[len] = '\0';
+            set_long_size(len);
+            set_long_capacity(other.m_data.l.m_capacity);
         }
     }
 
@@ -124,6 +132,12 @@ class string {
             m_data.s.m_buffer[len] = '\0';
             other.m_data.s.m_buffer[0] = '\0';
             other.set_short_size(0);
+        } else {
+            m_data.l.m_buffer_ptr = std::exchange(other.m_data.l.m_buffer_ptr, nullptr);
+            m_data.l.m_size = std::exchange(other.m_data.l.m_size, 0);
+            m_data.l.m_capacity = std::exchange(other.m_data.l.m_capacity, 0);
+            size_t len = other.get_long_size();
+            m_data.l.m_buffer_ptr[len] = '\0';
         }
     }
 
@@ -180,16 +194,13 @@ class string {
     // capacity
     size_t capacity() {
         if (is_short_string())
-            return m_data.s.capacity;
-        return 0;
+            return get_short_capacity() - 1;
+        else
+            return get_long_capacity() - 1;
     }
 
     // checks if string is empty
-    bool empty() {
-        if (is_short_string())
-            return get_short_size();
-        return 0;
-    }
+    bool empty() { return size() == 0; }
 
     // allocate new storage
     void reserve(size_t new_capacity) {}
