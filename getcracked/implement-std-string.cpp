@@ -1,0 +1,228 @@
+// Write your solution here
+// C++26 using GCC 16.2
+// Debug with std::cerr or std::clog.
+// !!! IMPORTANT !!!
+// 99% of headers are pre-compiled for you server-side.
+// If your submission fails to compile due to a missing header, add it to your submission.
+
+namespace getcracked {
+
+struct string_long {
+    char *m_buffer_ptr; // 8 bytes
+    size_t m_size;      // 8 bytes
+    size_t m_capacity;  // 8 bytes
+};
+
+struct string_short {
+    static constexpr size_t capacity{23uz};
+    char m_buffer[capacity]; // 23 bytes
+    unsigned char m_size;    // 1 byte
+};
+
+class string {
+    using iterator = char *;
+    using const_iterator = const char *;
+
+  private:
+    union {
+        string_short s;
+        string_long l;
+    } m_data;
+
+    static constexpr size_t string_short_mask = 0x01;
+
+    bool is_short_string() { return m_data.s.m_size & string_short_mask; }
+    // do const overloading for read methods (so const string can use them)
+    bool is_short_string() const { return m_data.s.m_size & string_short_mask; }
+
+    size_t get_short_size() { return m_data.s.m_size >> 1; };
+    size_t get_short_size() const { return m_data.s.m_size >> 1; };
+    void set_short_size(size_t size) { m_data.s.m_size = (size << 1) | string_short_mask; }
+
+    size_t get_long_size() { return m_data.l.m_size; };
+    size_t get_long_size() const { return m_data.l.m_size; };
+    void set_long_size(size_t size) { m_data.l.m_size = size; }
+
+    void construct_fast_path(const char *chars_array, size_t len) {
+        for (auto i{0uz}; i < len; ++i)
+            m_data.s.m_buffer[i] = chars_array[i];
+        m_data.s.m_buffer[len] = '\0';
+        set_short_size(len);
+    }
+
+  public:
+    // ---------------------------- constructors -------------------------
+
+    // default constructor
+    string() {
+        m_data.s.m_buffer[0] = '\0';
+        set_short_size(0);
+    }
+
+    // from literal constructor
+    string(const char *chars_array) {
+        size_t len = strlen(chars_array);
+        if (len > 0 && len < string_short::capacity) {
+            construct_fast_path(chars_array, len);
+        }
+    }
+
+    // copy constructor
+    string(const string &other) {
+        if (other.is_short_string()) {
+            size_t len = other.size();
+            for (auto i{0uz}; i < len; ++i)
+                m_data.s.m_buffer[i] = other[i];
+            set_short_size(len);
+            m_data.s.m_buffer[len] = '\0';
+        }
+    }
+
+    // move constructor
+    string(string &&other) {
+        if (other.is_short_string()) {
+            size_t len = other.size();
+            for (auto i{0uz}; i < len; ++i)
+                m_data.s.m_buffer[i] = other[i];
+            set_short_size(len);
+            m_data.s.m_buffer[len] = '\0';
+            other.m_data.s.m_buffer[0] = '\0';
+            other.set_short_size(0);
+        }
+    }
+
+    // swap
+    void swap(string &other) {
+        using std::swap;
+        // Argument-Dependent Lookup (ADL): 1. friend swap, 2. std::swap
+        swap(*this, other);
+    }
+    friend void swap(string &lhs, string &rhs) {
+        // lhs and rhs could have diff active members, can't swap, must use temporary
+        auto temp = std::move(lhs.m_data);
+        lhs.m_data = std::move(rhs.m_data);
+        rhs.m_data = std::move(temp);
+    }
+
+    // copy assignment
+    string &operator=(const string &other) {
+        if (this == &other)
+            return *this;
+
+        string(other).swap(*this);
+        return *this;
+    }
+
+    // move assignment
+    string &operator=(string &&other) {
+        string(std::move(other)).swap(*this);
+        return *this;
+    }
+
+    // construct a string from an arbitrary range [first, last)
+    template <typename InputIt> string(InputIt first, InputIt last) {}
+
+    // construct a string from an initializer list
+    string(std::initializer_list<char> list) {}
+
+    // constructs a string with count copies of the character ch
+    string(size_t count, char ch) {}
+
+    // destructor
+    ~string() {
+        if (!is_short_string()) {
+        }
+    }
+
+    // ---------------------- capacity functions -------------------------
+    // size of the string
+    size_t size() { return is_short_string() ? get_short_size() : get_long_size(); }
+
+    // const version
+    size_t size() const { return is_short_string() ? get_short_size() : get_long_size(); }
+
+    // capacity
+    size_t capacity() {
+        if (is_short_string())
+            return m_data.s.capacity;
+        return 0;
+    }
+
+    // checks if string is empty
+    bool empty() {
+        if (is_short_string())
+            return get_short_size();
+        return 0;
+    }
+
+    // allocate new storage
+    void reserve(size_t new_capacity) {}
+
+    // ---------------------------- Element Access ------------------------
+
+    // data() return the pointer to the first character of the string
+    char *data() {
+        // need [0] to convert 'char (*)[23]' to 'char*'
+        return is_short_string() ? &m_data.s.m_buffer[0] : nullptr;
+    }
+
+    // const version
+    const char *data() const { return is_short_string() ? &m_data.s.m_buffer[0] : nullptr; }
+
+    // Array subscript operator[]
+    char &operator[](size_t pos) {
+        char *buffer_ptr = data();
+        return buffer_ptr[pos];
+    }
+
+    // const version
+    const char &operator[](size_t pos) const {
+        const char *buffer_ptr = data();
+        return buffer_ptr[pos];
+    }
+
+    // indexed access with bounds checking
+    char &at(size_t pos) {
+        if (pos < 0 || pos >= size())
+            throw std::out_of_range("Index out of bounds");
+
+        char *buffer_ptr = data();
+        return buffer_ptr[pos];
+    }
+
+    // Returns a reference to the first character of the string
+    char &front() {
+        char *buffer_ptr = data();
+        return buffer_ptr[0];
+    }
+
+    // Returns a reference to the last character of the string
+    char &back() {
+        char *buffer_ptr = data();
+        return buffer_ptr[size() - 1];
+    }
+
+    // ---------------------------------- Iterators -----------------------------
+
+    char *begin() { return data(); }
+    const char *begin() const { return data(); }
+    char *end() { return data() + size(); }
+    const char *end() const { return data() + size(); }
+
+    // ------------------------------- Modifiers -----------------------------
+
+    // Appends the given character ch to the end of the string
+    void push_back(char ch) {}
+
+    // removes a character from the end of the string
+    void pop_back() {}
+
+    // inserts the characters from the range [first, last)
+    // before the element (if any) pointed to by pos
+    template <typename InputIt> void insert(const_iterator pos, InputIt first, InputIt last) {}
+
+    // Removes the characters in the range [first, last)
+    iterator erase(const_iterator first, const_iterator last) { return nullptr; }
+};
+
+} // namespace getcracked
