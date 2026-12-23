@@ -30,6 +30,7 @@ class string {
     } m_data;
 
     static constexpr size_t string_short_mask = 0x01;
+    static constexpr size_t growth_factor = 2;
 
     bool is_short_string() { return m_data.s.m_size & string_short_mask; }
     // do const overloading for read methods (so const string can use them)
@@ -42,6 +43,13 @@ class string {
     size_t get_long_size() { return m_data.l.m_size; };
     size_t get_long_size() const { return m_data.l.m_size; };
     void set_long_size(size_t size) { m_data.l.m_size = size; }
+
+    void set_size(size_t size) {
+        if (is_short_string())
+            set_short_size(size);
+        else
+            set_long_size(size);
+    }
 
     void set_sso_flag() { m_data.s.m_size |= string_short_mask; }
     void turn_off_sso_flag() { m_data.l.m_size &= size_t(~string_short_mask); }
@@ -170,17 +178,28 @@ class string {
     }
 
     // construct a string from an arbitrary range [first, last)
-    template <typename InputIt> string(InputIt first, InputIt last) {}
+    template <typename InputIt> string(InputIt first, InputIt last) {
+        for (auto it{first}; it != last; ++it) {
+            push_back(*it);
+        }
+    }
 
     // construct a string from an initializer list
-    string(std::initializer_list<char> list) {}
+    string(std::initializer_list<char> list) : string{list.begin(), list.end()} {}
 
     // constructs a string with count copies of the character ch
-    string(size_t count, char ch) {}
+    string(size_t count, char ch) {
+        for (auto i{0uz}; i < count; i++) {
+            push_back(ch);
+        }
+    }
 
     // destructor
     ~string() {
         if (!is_short_string()) {
+            deallocate_helper(m_data.l.m_buffer_ptr);
+            m_data.l.m_buffer_ptr = nullptr;
+            m_data.l.m_size = 0;
         }
     }
 
@@ -203,18 +222,43 @@ class string {
     bool empty() { return size() == 0; }
 
     // allocate new storage
-    void reserve(size_t new_capacity) {}
+    void reserve(size_t new_capacity) {
+        size_t current_capacity = capacity();
+        size_t current_size = size();
+
+        if (new_capacity <= current_capacity || new_capacity < string_short::capacity)
+            return;
+
+        // for \0
+        ++new_capacity;
+        // must be even
+        new_capacity = (new_capacity & 0x01) ? new_capacity + 1 : new_capacity;
+
+        char *mem = allocate_helper(new_capacity);
+        char *buffer_ptr = data();
+        for (auto i{0uz}; i < current_size; i++)
+            mem[i] = buffer_ptr[i];
+
+        if (!is_short_string())
+            deallocate_helper(buffer_ptr);
+
+        m_data.l.m_buffer_ptr = mem;
+        m_data.l.m_capacity = new_capacity;
+        // in case moving from short to long representation
+        set_long_size(current_size);
+        turn_off_sso_flag();
+    }
 
     // ---------------------------- Element Access ------------------------
 
     // data() return the pointer to the first character of the string
     char *data() {
         // need [0] to convert 'char (*)[23]' to 'char*'
-        return is_short_string() ? &m_data.s.m_buffer[0] : nullptr;
+        return is_short_string() ? &m_data.s.m_buffer[0] : m_data.l.m_buffer_ptr;
     }
 
     // const version
-    const char *data() const { return is_short_string() ? &m_data.s.m_buffer[0] : nullptr; }
+    const char *data() const { return is_short_string() ? &m_data.s.m_buffer[0] : m_data.l.m_buffer_ptr; }
 
     // Array subscript operator[]
     char &operator[](size_t pos) {
@@ -259,10 +303,25 @@ class string {
     // ------------------------------- Modifiers -----------------------------
 
     // Appends the given character ch to the end of the string
-    void push_back(char ch) {}
+    void push_back(char ch) {
+        size_t current_size = size();
+        if (is_full()) {
+            size_t new_capacity = capacity() * growth_factor;
+            reserve(new_capacity);
+        }
+
+        char *buffer_ptr = data();
+        buffer_ptr[current_size] = ch;
+        buffer_ptr[current_size + 1] = '\0';
+        set_size(current_size + 1);
+    }
 
     // removes a character from the end of the string
-    void pop_back() {}
+    void pop_back() {
+        size_t current_size = size();
+        data()[current_size - 1] = '\0';
+        set_size(current_size - 1);
+    }
 
     // inserts the characters from the range [first, last)
     // before the element (if any) pointed to by pos
