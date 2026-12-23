@@ -52,7 +52,7 @@ class string {
     }
 
     void set_sso_flag() { m_data.s.m_size |= string_short_mask; }
-    void turn_off_sso_flag() { m_data.l.m_size &= size_t(~string_short_mask); }
+    void turn_off_sso_flag() { m_data.l.m_capacity &= size_t(~string_short_mask); }
 
     size_t get_long_capacity() { return m_data.l.m_capacity; }
     size_t get_short_capacity() { return string_short::capacity; }
@@ -141,10 +141,10 @@ class string {
             other.m_data.s.m_buffer[0] = '\0';
             other.set_short_size(0);
         } else {
+            size_t len = other.get_long_size();
             m_data.l.m_buffer_ptr = std::exchange(other.m_data.l.m_buffer_ptr, nullptr);
             m_data.l.m_size = std::exchange(other.m_data.l.m_size, 0);
             m_data.l.m_capacity = std::exchange(other.m_data.l.m_capacity, 0);
-            size_t len = other.get_long_size();
             m_data.l.m_buffer_ptr[len] = '\0';
         }
     }
@@ -325,10 +325,86 @@ class string {
 
     // inserts the characters from the range [first, last)
     // before the element (if any) pointed to by pos
-    template <typename InputIt> void insert(const_iterator pos, InputIt first, InputIt last) {}
+    template <typename InputIt> void insert(const_iterator pos, InputIt first, InputIt last) {
+        auto pos_ = const_cast<iterator>(pos); // remove const
+        auto first_ = first;
+        auto last_ = last;
+        if (first >= last)
+            return;
+
+        size_t offset = std::distance(begin(), pos_);
+        size_t n = std::distance(first, last);
+        size_t num_elems_to_shift = std::distance(pos_, end()); // to be after inserted section
+        size_t remaining_capacity = capacity() - size();
+
+        // if self-referential insertion (inserting w/ self)
+        string temp;
+        if (first_ >= begin() && first_ < end() && last_ > begin() && last_ <= end()) {
+            for (auto it{first_}; it != last_; ++it)
+                temp.push_back(*it);
+
+            first_ = temp.begin();
+            last_ = temp.end();
+        }
+
+        // ensure enough space when shifting suffix
+        if (n > remaining_capacity) {
+            size_t needed_capacity = std::max(n - remaining_capacity, 0uz);
+            reserve(capacity() + needed_capacity);
+            pos_ = std::next(begin(), offset); // re-run since new buffer_ptr
+        }
+
+        // objects to displace from [begin(), end()) sequence
+        if (n < num_elems_to_shift) {
+            // Original: A B C D E F G
+            // Insert:           x y
+
+            // copy last n existing char to end e.g. abcde -> abcdede
+            // std::copy(first, last, dest)
+            std::copy(end() - n, end(), end());
+            // Before:  A B C D E F G _ _
+            // After:   A B C D E F G F G
+
+            // end() does not change position during these operations (still points to after 1st G)
+
+            // std::copy_backward(first, last, dest_end_exclusive)
+            // copy from right to left starting from dest_end_exclusive (though not reversed order!)
+            std::copy_backward(pos_, end() - n, end());
+            // Before:  A B C D E F G F G
+            // After:   A B C D E F E F G
+        } else {
+            std::copy(pos_, end(), pos_ + n);
+        }
+
+        std::copy(first_, last_, pos_);
+        set_size(size() + n);
+        char *buffer_ptr = data();
+        buffer_ptr[size()] = '\0';
+    }
 
     // Removes the characters in the range [first, last)
-    iterator erase(const_iterator first, const_iterator last) { return nullptr; }
+    iterator erase(const_iterator first, const_iterator last) {
+        iterator first_ = const_cast<iterator>(first);
+        iterator last_ = const_cast<iterator>(last);
+        size_t offset = std::distance(begin(), first_);
+        size_t num_chars_to_shift_left = std::distance(last_, end());
+        last_ = std::min(last_, end());
+        // string chars_to_remove(first_, last_);
+        size_t num_chars_erased = std::distance(first_, last_);
+
+        char *buffer_ptr = begin();
+        for (auto i{0uz}; i < num_chars_to_shift_left; ++i) {
+            buffer_ptr[offset + i] = buffer_ptr[offset + i + num_chars_erased];
+        }
+        set_size(size() - num_chars_erased);
+
+        buffer_ptr[size()] = '\0';
+        // for(auto k{0uz}; k < num_chars_erased; ++k){
+        //    buffer_ptr[size() + 1 + k] = chars_to_remove[k];
+        // }
+
+        return buffer_ptr + offset;
+    }
 };
 
 } // namespace getcracked
