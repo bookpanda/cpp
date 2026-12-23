@@ -178,7 +178,8 @@ class string {
     }
 
     // construct a string from an arbitrary range [first, last)
-    template <typename InputIt> string(InputIt first, InputIt last) {
+    // : string() = delegate to default constructor
+    template <typename InputIt> string(InputIt first, InputIt last) : string() {
         for (auto it{first}; it != last; ++it) {
             push_back(*it);
         }
@@ -188,7 +189,7 @@ class string {
     string(std::initializer_list<char> list) : string{list.begin(), list.end()} {}
 
     // constructs a string with count copies of the character ch
-    string(size_t count, char ch) {
+    string(size_t count, char ch) : string() {
         for (auto i{0uz}; i < count; i++) {
             push_back(ch);
         }
