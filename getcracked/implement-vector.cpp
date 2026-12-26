@@ -14,8 +14,13 @@ template <typename Element> class vector {
     void push_back(Element element) {
         // Implement.
     }
-    const Element &at(std::size_t index) const {// Implement.
-                                                return data_} std::size_t get_size() const {
+    const Element &at(std::size_t index) const { // Implement.
+        if (index < 0 || index >= get_size())
+            throw std::out_of_range("Index out of bounds");
+
+        return data_[index];
+    }
+    std::size_t get_size() const {
         // Implement.
         return size_;
     }
@@ -28,6 +33,12 @@ template <typename Element> class vector {
     }
     void pop_back() {
         // Implement
+        size_t current_size = get_size();
+        if (current_size == 0)
+            throw std::out_of_range("Vector is empty");
+
+        data_[current_size - 1] = nullptr;
+        size_ = current_size - 1;
     }
 
   private:
