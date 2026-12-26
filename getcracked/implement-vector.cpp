@@ -1,5 +1,7 @@
 #include <cstddef>
 #include <iostream>
+#include <memory>
+#include <utility>
 
 // Write your solution here
 // C++26 using GCC 16.2
@@ -17,11 +19,12 @@ template <typename Element> class vector {
         if (current_size + 1 >= capacity_) {
             reserve(capacity_ * 3);
         }
-        data_[current_size] = element;
+        // data_[current_size] = element;
+        std::construct_at(data_ + size_, std::move(element));
         size_ = current_size + 1;
     }
     const Element &at(std::size_t index) const { // Implement.
-        if (index < 0 || index >= get_size())
+        if (index >= get_size())
             throw std::out_of_range("Index out of bounds");
 
         return data_[index];
@@ -43,11 +46,11 @@ template <typename Element> class vector {
     }
     void pop_back() {
         // Implement
-        size_t current_size = get_size();
-        if (current_size == 0)
+        if (size_ == 0)
             throw std::out_of_range("Vector is empty");
 
-        size_ = current_size - 1;
+        --size_;
+        std::destroy_at(data_ + size_);
     }
 
   private:
@@ -62,8 +65,13 @@ template <typename Element> class vector {
             return;
 
         Element *new_data = allocate_helper(new_capacity);
-        for (auto i{0uz}; i < current_size; i++)
-            new_data[i] = data_[i];
+        for (auto i{0uz}; i < current_size; i++) {
+            // new_data[i] = data_[i];
+            std::construct_at(new_data + i, std::move_if_noexcept(data_[i]));
+        }
+        for (size_t i = 0; i < size_; ++i) {
+            std::destroy_at(data_ + i);
+        }
 
         deallocate_helper(data_);
         data_ = new_data;
@@ -71,7 +79,7 @@ template <typename Element> class vector {
     }
     Element *allocate_helper(size_t new_capacity) {
         // allocate raw memory
-        return static_cast<Element *>(operator new(new_capacity));
+        return static_cast<Element *>(operator new(new_capacity * sizeof(Element)));
     }
     void deallocate_helper(Element *data) { operator delete(data); }
 };
