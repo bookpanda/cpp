@@ -14,7 +14,7 @@ template <typename Element> class vector {
     void push_back(Element element) {
         // Implement.
         size_t current_size = get_size();
-        if (current_size == capacity_) {
+        if (current_size + 1 >= capacity_) {
             reserve(capacity_ * 3);
         }
         data_[current_size] = element;
@@ -36,6 +36,10 @@ template <typename Element> class vector {
     }
     void shrink_to_fit() {
         // Implement
+        if (capacity_ == size_)
+            return;
+
+        reserve(size_);
     }
     void pop_back() {
         // Implement
@@ -43,7 +47,6 @@ template <typename Element> class vector {
         if (current_size == 0)
             throw std::out_of_range("Vector is empty");
 
-        data_[current_size - 1] = nullptr;
         size_ = current_size - 1;
     }
 
@@ -55,9 +58,7 @@ template <typename Element> class vector {
 
     void reserve(size_t new_capacity) {
         size_t current_size = get_size();
-        size_t current_capacity = get_capacity();
-
-        if (new_capacity <= current_capacity)
+        if (new_capacity < current_size)
             return;
 
         Element *new_data = allocate_helper(new_capacity);
