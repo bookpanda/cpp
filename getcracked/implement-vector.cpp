@@ -13,6 +13,12 @@ template <typename Element> class vector {
   public:
     void push_back(Element element) {
         // Implement.
+        size_t current_size = get_size();
+        if (current_size == capacity_) {
+            reserve(capacity_ * 3);
+        }
+        data_[current_size] = element;
+        size_ = current_size + 1;
     }
     const Element &at(std::size_t index) const { // Implement.
         if (index < 0 || index >= get_size())
@@ -44,7 +50,28 @@ template <typename Element> class vector {
   private:
     // Data
     size_t size_{};
-    size_t capacity_{};
+    size_t capacity_{1};
     Element *data_{};
+
+    void reserve(size_t new_capacity) {
+        size_t current_size = get_size();
+        size_t current_capacity = get_capacity();
+
+        if (new_capacity <= current_capacity)
+            return;
+
+        Element *new_data = allocate_helper(new_capacity);
+        for (auto i{0uz}; i < current_size; i++)
+            new_data[i] = data_[i];
+
+        deallocate_helper(data_);
+        data_ = new_data;
+        capacity_ = new_capacity;
+    }
+    Element *allocate_helper(size_t new_capacity) {
+        // allocate raw memory
+        return static_cast<Element *>(operator new(new_capacity));
+    }
+    void deallocate_helper(Element *data) { operator delete(data); }
 };
 } // namespace getcracked

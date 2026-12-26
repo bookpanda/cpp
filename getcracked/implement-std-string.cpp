@@ -1,3 +1,11 @@
+#include <algorithm>
+#include <cassert>
+#include <cstddef>
+#include <cstring>
+#include <iterator>
+#include <stdexcept>
+#include <utility>
+
 // Write your solution here
 // C++26 using GCC 16.2
 // Debug with std::cerr or std::clog.
